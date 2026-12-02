@@ -86,5 +86,12 @@ class PortfolioPlanSchema(BaseModel):
 
 class FinalReportSchema(BaseModel):
     symbol: str
-    markdown_report: str = Field(description='The complete, beautifully formatted Markdown report')
+    executive_summary: str = Field(description='Executive investment thesis and overview of current corporate events')
+    company_history_and_moat: str = Field(description='Detailed company history, founding, business model, and structural economic moat')
+    valuation_analysis: str = Field(description='In-depth valuation analysis, P/E multiples, and market pricing dynamics')
+    financial_analysis: str = Field(description='Analysis of balance sheet health, revenue growth, profit margins, and cash flow')
+    technical_analysis: str = Field(description='Technical indicator interpretation, RSI, moving averages, and momentum outlook')
+    risk_factors: str = Field(description='Specific corporate, market, and regulatory risk factors facing this company')
+    final_recommendation: str = Field(description='Final investment verdict, portfolio sizing, and strategic capital allocation')
+    markdown_report: str = Field(description='The complete, beautifully formatted combined Markdown report')
     error: Optional[str] = Field(default=None)

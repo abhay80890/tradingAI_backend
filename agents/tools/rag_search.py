@@ -25,7 +25,7 @@ def search_internal_documents(query: str) -> str:
         # Import here to avoid errors if langchain_google_genai is not installed
         from langchain_google_genai import GoogleGenerativeAIEmbeddings
         
-        client = QdrantClient(url="http://localhost:6333")
+        client = QdrantClient(url=f"http://{settings.QDRANT_HOST}:{settings.QDRANT_PORT}", timeout=2.0)
         collections = [c.name for c in client.get_collections().collections]
         
         if "finpilot_docs" not in collections:

@@ -18,6 +18,9 @@ class AgentState(TypedDict):
     risk_score: Optional[Dict[str, Any]]
     portfolio_plan: Optional[Dict[str, Any]]
     final_report: Optional[str]
+    report_sections: Optional[Dict[str, str]]
+    pdf_path: Optional[str]
+    pdf_url: Optional[str]
     
     # Tracking & Error Handling
     errors: List[Dict[str, str]]  # List of dicts e.g. [{"agent": "Market", "error": "API down"}]

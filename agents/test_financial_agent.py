@@ -9,6 +9,8 @@ from agents.financial_agent import financial_analysis_agent
 from dotenv import load_dotenv
 
 def main():
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     # Load env vars to get Alpha Vantage Key
     load_dotenv(dotenv_path="../.env")
     

@@ -3,18 +3,19 @@ Agent 4 — News & Sentiment Agent (Pydantic + ReAct)
 """
 from agents.state import AgentState
 from agents.llm import get_llm, run_react_agent
+from agents.tools.yfinance_tool import yfinance_get_live_news
 from agents.tools.alpha_vantage import get_news_sentiment
 from agents.schemas import NewsSentimentSchema
 
-NEWS_TOOLS = [get_news_sentiment]
+NEWS_TOOLS = [yfinance_get_live_news, get_news_sentiment]
 
 NEWS_PROMPT = """You are a News & Sentiment Analysis Agent.
 
 Goal: Analyze market sentiment for: {symbol}
 
-1. Call get_news_sentiment(symbol='{symbol}')
-2. Average the sentiment scores across all returned articles.
-3. Label as Bullish (>= 0.15), Bearish (<= -0.15), or Neutral.
+1. Call yfinance_get_live_news(symbol='{symbol}') to fetch real verified news headlines and timestamps.
+2. Read the headlines and analyze whether the general sentiment is Bullish, Bearish, or Neutral.
+3. Calculate an average sentiment score (-1.0 to +1.0) and include the top articles.
 """
 
 def news_sentiment_agent(state: AgentState) -> AgentState:

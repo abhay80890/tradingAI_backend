@@ -1,10 +1,8 @@
-"""
-Agent 8 — Report Generation Agent (Pydantic)
-Goal: Synthesize all gathered data into a final, readable Markdown report.
-"""
+import os
 from agents.state import AgentState
 from agents.llm import get_llm
 from agents.schemas import FinalReportSchema
+from services.pdf_generator import generate_pdf_report
 
 REPORT_PROMPT = """You are an elite Wall Street Equity Analyst.
 
@@ -21,7 +19,13 @@ DATA COMPILED:
 
 INSTRUCTIONS:
 1. Write a professional Markdown document.
-2. Include sections like "Executive Summary", "Financial Health", "Technical & Market Sentiment", "Risk Analysis", and "Final Recommendation".
+2. Include sections like:
+   - "Executive Summary" (Business model, what the company does, recent corporate developments)
+   - "Company History & Strategic Moat"
+   - "Financial Health & Valuation Analysis"
+   - "Technical & Market Sentiment"
+   - "Risk Factors & Headwinds"
+   - "Final Investment Recommendation"
 3. Use bullet points and bold text for readability.
 4. Output the complete markdown string into the `markdown_report` field of the required JSON schema.
 """
@@ -52,8 +56,26 @@ def report_generation_agent(state: AgentState) -> AgentState:
             state["errors"].append({"agent": "Report Generation", "error": data["error"]})
         else:
             state["final_report"] = data.get("markdown_report", "Report generation failed.")
+            state["report_sections"] = {
+                "executive_summary": data.get("executive_summary", ""),
+                "company_history_and_moat": data.get("company_history_and_moat", ""),
+                "valuation_analysis": data.get("valuation_analysis", ""),
+                "financial_analysis": data.get("financial_analysis", ""),
+                "technical_analysis": data.get("technical_analysis", ""),
+                "risk_factors": data.get("risk_factors", ""),
+                "final_recommendation": data.get("final_recommendation", ""),
+            }
+            
+        # Automatically generate comprehensive PDF report
+        try:
+            pdf_path = generate_pdf_report(state)
+            state["pdf_path"] = pdf_path
+            state["pdf_url"] = f"/api/v1/research/reports/{os.path.basename(pdf_path)}"
+        except Exception as pdf_err:
+            state["errors"].append({"agent": "PDF Generation", "error": f"PDF creation failed: {str(pdf_err)}"})
             
     except Exception as e:
         state["errors"].append({"agent": "Report Generation", "error": f"Agent failed: {str(e)}"})
         
     return state
+

@@ -9,7 +9,10 @@ from agents.graph import research_graph
 from dotenv import load_dotenv
 
 def main():
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     # Load env vars to get API keys
+    load_dotenv(dotenv_path=".env")
     load_dotenv(dotenv_path="../.env")
     
     if len(sys.argv) < 2:
@@ -108,14 +111,17 @@ def main():
     else:
         print("  None")
 
-    print(f"\n✅ FINAL REPORT (Agent 8):")
+    print(f"\n✅ FINAL REPORT & PDF (Agent 8):")
     if final_state.get("final_report"):
-        print("  [Generated successfully! Check backend/latest_report.md or see below:]")
-        print(f"\n---\n{final_state['final_report']}\n---")
+        print("  [Generated successfully!]")
+        if final_state.get("pdf_path"):
+            print(f"  📄 PDF File: {final_state['pdf_path']}")
+            print(f"  🔗 Download URL: {final_state.get('pdf_url')}")
         with open("latest_report.md", "w", encoding="utf-8") as f:
             f.write(final_state["final_report"])
     else:
         print("  None")
+
 
 if __name__ == "__main__":
     main()
