@@ -10,20 +10,18 @@ from agents.state import AgentState
 from agents.llm import get_llm, run_deep_agent
 from agents.tools.alpha_vantage import get_global_quote
 from agents.tools.yfinance_tool import yfinance_get_market_overview
-from agents.tools.mcp_client import mcp_get_company_overview
 from agents.schemas import MarketDataSchema
 
-MARKET_TOOLS = [yfinance_get_market_overview, get_global_quote, mcp_get_company_overview]
+MARKET_TOOLS = [yfinance_get_market_overview, get_global_quote]
 
 MARKET_SYSTEM_PROMPT = """You are an Elite Institutional Equity Research Analyst specializing in Market Research.
 
-Your mission is to perform an exhaustive, multi-step market discovery and valuation investigation for stock symbol: {symbol}.
+Your mission is to perform a thorough, fast market discovery and valuation investigation for stock symbol: {symbol}.
 
 METHODOLOGY:
-1. Primary Discovery: Call yfinance_get_market_overview(symbol='{symbol}') to fetch real-time market metrics, trading price, market capitalization, 52-week range, and comprehensive business profile.
-2. Cross-Verification: If any metric is missing, zero, or unverified, invoke get_global_quote(symbol='{symbol}') or mcp_get_company_overview(symbol='{symbol}') to validate and cross-reference data points.
+1. Primary Discovery: Call yfinance_get_market_overview(symbol='{symbol}') to fetch live market metrics, trading price, market capitalization, 52-week range, and business profile.
+2. Cross-Verification: Only call get_global_quote(symbol='{symbol}') if key price/volume metrics from step 1 are missing or zero.
 3. Deep Audit: Cross-check trading volume, valuation ratios (P/E), daily price action, and sector positioning.
-4. Resilience: If an external tool experiences rate limiting or errors, gracefully use the alternate available tool and document the source.
 """
 
 MARKET_USER_PROMPT = """Perform deep market discovery for stock symbol: {symbol}.
@@ -36,17 +34,17 @@ def market_research_agent(state: AgentState) -> AgentState:
     state["current_step"] = "Market Research Agent"
     try:
         llm = get_llm()
-        
+
         # Run Deep Multi-Stage Reasoning Loop with Reflection
         raw_answer = run_deep_agent(
             llm=llm,
             tools=MARKET_TOOLS,
             prompt=MARKET_USER_PROMPT.format(symbol=symbol),
             system_prompt=MARKET_SYSTEM_PROMPT.format(symbol=symbol),
-            max_steps=8,
+            max_steps=4,
             enable_reflection=True
         )
-        
+
         # Enforce strict Pydantic structure
         structured_llm = llm.with_structured_output(MarketDataSchema)
         parsed = structured_llm.invoke(
@@ -56,16 +54,14 @@ def market_research_agent(state: AgentState) -> AgentState:
             f"Only set the 'error' field if NO valid market data could be found at all.\n\n"
             f"Deep research analysis:\n{raw_answer}"
         )
-        
+
         data = parsed.model_dump()
-        
+
         if data.get("error") and not data.get("current_price"):
             state["errors"].append({"agent": "Market Research", "error": data["error"]})
         else:
             state["market_data"] = data
-            
+
     except Exception as e:
         state["errors"].append({"agent": "Market Research", "error": f"Agent failed: {str(e)}"})
     return state
-
-
