@@ -16,6 +16,7 @@ from typing import Any, Literal
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = BASE_DIR / "finpilot_workspace.db"
 DOCS_UPLOAD_DIR = BASE_DIR / "uploads" / "docs"
+REPORTS_UPLOAD_DIR = BASE_DIR / "uploads" / "reports"
 
 _DB_LOCK = threading.Lock()
 _PRICE_CACHE_LOCK = threading.Lock()
@@ -417,3 +418,42 @@ def get_document_path(doc_id: str) -> tuple[str, str] | None:
             if not row or not row["file_path"] or not os.path.exists(row["file_path"]):
                 return None
             return row["file_path"], row["name"]
+
+
+def list_generated_reports(limit: int = 12) -> list[dict[str, Any]]:
+    """List generated equity research PDFs from uploads/reports newest-first."""
+    candidate_dirs = [
+        REPORTS_UPLOAD_DIR,
+        BASE_DIR.parent / "uploads" / "reports",
+    ]
+    seen: dict[str, Path] = {}
+    for folder in candidate_dirs:
+        if not folder.exists():
+            continue
+        for pdf_path in folder.glob("*.pdf"):
+            seen.setdefault(pdf_path.name, pdf_path)
+
+    pdfs = sorted(
+        seen.values(),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )[:limit]
+
+    reports: list[dict[str, Any]] = []
+    for path in pdfs:
+        stat = path.stat()
+        stem = path.stem
+        symbol = stem.split("_")[0].upper() if "_" in stem else "EQUITY"
+        created_date = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
+        reports.append(
+            {
+                "id": path.name,
+                "symbol": symbol,
+                "filename": path.name,
+                "title": f"{symbol} Institutional Research Briefing",
+                "date": created_date,
+                "sizeBytes": stat.st_size,
+                "pdfUrl": f"/api/backend/v1/research/reports/{path.name}",
+            }
+        )
+    return reports

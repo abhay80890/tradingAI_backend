@@ -99,3 +99,10 @@ async def delete_workspace_document(doc_id: str):
     if not deleted:
         return {"status": "error", "message": "Document not found."}
     return {"status": "success", "message": "Document deleted."}
+
+
+@router.get("/reports", response_model=dict)
+async def list_workspace_reports():
+    """List generated LangGraph equity research PDF reports newest-first."""
+    reports = await asyncio.to_thread(workspace_store.list_generated_reports)
+    return {"status": "success", "data": reports}
