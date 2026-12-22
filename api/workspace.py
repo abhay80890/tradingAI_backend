@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from jose import JWTError, jwt
+from pydantic import BaseModel, EmailStr, Field
 
+from core.config import settings
 from services import workspace_store
 
 router = APIRouter(prefix="/api/v1/workspace", tags=["workspace"])
@@ -18,6 +20,18 @@ class WorkspaceOrderRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=12)
     side: Literal["BUY", "SELL"]
     shares: int = Field(..., gt=0, le=1_000_000)
+
+
+class WorkspaceRegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=8, max_length=128)
+    name: str = Field(default="Trader", min_length=1, max_length=80)
+    risk_preference: Literal["conservative", "moderate", "aggressive"] = "moderate"
+
+
+class WorkspaceLoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=1, max_length=128)
 
 
 @router.get("/trading/state", response_model=dict)
@@ -106,3 +120,54 @@ async def list_workspace_reports():
     """List generated LangGraph equity research PDF reports newest-first."""
     reports = await asyncio.to_thread(workspace_store.list_generated_reports)
     return {"status": "success", "data": reports}
+
+
+@router.post("/auth/register", response_model=dict)
+async def register_workspace_account(payload: WorkspaceRegisterRequest):
+    """Register a new FinPilot workspace user and issue a bearer JWT."""
+    try:
+        data = await asyncio.to_thread(
+            workspace_store.register_workspace_user,
+            payload.email,
+            payload.password,
+            payload.name,
+            payload.risk_preference,
+        )
+        return {"status": "success", "data": data, "message": "Account created successfully."}
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+
+
+@router.post("/auth/login", response_model=dict)
+async def login_workspace_account(payload: WorkspaceLoginRequest):
+    """Authenticate an existing FinPilot workspace user and issue a bearer JWT."""
+    try:
+        data = await asyncio.to_thread(
+            workspace_store.authenticate_workspace_user,
+            payload.email,
+            payload.password,
+        )
+        return {"status": "success", "data": data, "message": "Login successful."}
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+
+
+@router.get("/auth/me", response_model=dict)
+async def get_workspace_profile(authorization: str | None = Header(default=None)):
+    """Decode JWT bearer token and return the active workspace trader profile."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing bearer token.")
+
+    token = authorization.split(" ", 1)[1].strip()
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        user_id = payload.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token payload.")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token.")
+
+    user = await asyncio.to_thread(workspace_store.get_workspace_user_by_id, str(user_id))
+    if not user:
+        raise HTTPException(status_code=401, detail="User account not found.")
+    return {"status": "success", "data": user}

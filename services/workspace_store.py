@@ -93,6 +93,14 @@ def _init_db() -> None:
                     file_size INTEGER NOT NULL,
                     file_path TEXT
                 );
+                CREATE TABLE IF NOT EXISTS workspace_users (
+                    id TEXT PRIMARY KEY,
+                    email TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    risk_preference TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             has_account = conn.execute("SELECT 1 FROM portfolio_account WHERE id = 1").fetchone()
@@ -116,6 +124,25 @@ def _init_db() -> None:
                 conn.executemany(
                     "INSERT OR IGNORE INTO documents (id, name, date, status, file_size, file_path) VALUES (?, ?, ?, ?, ?, ?)",
                     SEED_DOCUMENTS,
+                )
+
+            has_demo_user = conn.execute(
+                "SELECT 1 FROM workspace_users WHERE email = ?",
+                ("trader@finpilot.ai",),
+            ).fetchone()
+            if not has_demo_user:
+                from core.security import hash_password
+
+                conn.execute(
+                    "INSERT INTO workspace_users (id, email, name, password_hash, risk_preference, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        "usr-demo-finpilot",
+                        "trader@finpilot.ai",
+                        "Alex Mercer",
+                        hash_password("FinPilot2026!"),
+                        "moderate",
+                        datetime.now(timezone.utc).isoformat(),
+                    ),
                 )
             conn.commit()
 
@@ -457,3 +484,88 @@ def list_generated_reports(limit: int = 12) -> list[dict[str, Any]]:
             }
         )
     return reports
+
+
+def _format_user(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "name": row["name"],
+        "risk_preference": row["risk_preference"],
+        "created_at": row["created_at"],
+    }
+
+
+def register_workspace_user(
+    email: str,
+    password: str,
+    name: str,
+    risk_preference: str = "moderate",
+) -> dict[str, Any]:
+    """Create a new local workspace trader account and return profile + JWT."""
+    from core.security import create_access_token, hash_password
+
+    _init_db()
+    clean_email = email.strip().lower()
+    clean_name = name.strip() or clean_email.split("@")[0].title()
+    clean_risk = risk_preference if risk_preference in ("conservative", "moderate", "aggressive") else "moderate"
+
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+
+    user_id = f"usr-{uuid.uuid4().hex[:12]}"
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    with _DB_LOCK:
+        with _connect() as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM workspace_users WHERE email = ?",
+                (clean_email,),
+            ).fetchone()
+            if exists:
+                raise ValueError("An account with this email already exists.")
+
+            conn.execute(
+                "INSERT INTO workspace_users (id, email, name, password_hash, risk_preference, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, clean_email, clean_name, hash_password(password), clean_risk, created_at),
+            )
+            conn.commit()
+            row = conn.execute(
+                "SELECT id, email, name, risk_preference, created_at FROM workspace_users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+
+    token = create_access_token(data={"sub": user_id})
+    return {"access_token": token, "token_type": "bearer", "user": _format_user(row)}
+
+
+def authenticate_workspace_user(email: str, password: str) -> dict[str, Any]:
+    """Verify trader credentials against SQLite workspace_users and issue JWT."""
+    from core.security import create_access_token, verify_password
+
+    _init_db()
+    clean_email = email.strip().lower()
+    with _DB_LOCK:
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT id, email, name, password_hash, risk_preference, created_at FROM workspace_users WHERE email = ?",
+                (clean_email,),
+            ).fetchone()
+
+    if not row or not verify_password(password, row["password_hash"]):
+        raise ValueError("Invalid email or password.")
+
+    token = create_access_token(data={"sub": row["id"]})
+    return {"access_token": token, "token_type": "bearer", "user": _format_user(row)}
+
+
+def get_workspace_user_by_id(user_id: str) -> dict[str, Any] | None:
+    """Return workspace user profile for an authenticated JWT subject."""
+    _init_db()
+    with _DB_LOCK:
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT id, email, name, risk_preference, created_at FROM workspace_users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+    return _format_user(row) if row else None

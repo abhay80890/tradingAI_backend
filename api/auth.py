@@ -33,8 +33,8 @@ def register(user_data: UserRegister, db: Session = Depends(get_db)):
     # Log event
     log_event(db, new_user.id, action="user_registered", entity_type="User", entity_id=str(new_user.id))
     
-    # Generate token
-    access_token = create_access_token(data={"sub": new_user.email})
+    # Generate token (sub matches User.id queried in get_current_user)
+    access_token = create_access_token(data={"sub": str(new_user.id)})
     return {
         "status": "success",
         "data": {"access_token": access_token, "token_type": "bearer", "user": {"id": str(new_user.id), "email": new_user.email}},
@@ -50,7 +50,7 @@ def login(user_data: UserLogin, db: Session = Depends(get_db)):
     
     log_event(db, user.id, action="user_logged_in")
     
-    access_token = create_access_token(data={"sub": user.email})
+    access_token = create_access_token(data={"sub": str(user.id)})
     return {
         "status": "success",
         "data": {"access_token": access_token, "token_type": "bearer"},
